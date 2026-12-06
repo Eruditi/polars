@@ -47,7 +47,9 @@ def test_from_arrow_zero_columns_keeps_height() -> None:
     batch = pa.RecordBatch.from_pydict({"a": [1, 2, 3]}).select([])
     assert batch.num_rows == 3
     for data in (batch, pa.Table.from_batches([batch])):
-        assert cast("pl.DataFrame", pl.from_arrow(data)).shape == (3, 0)
+        assert_frame_equal(
+            cast("pl.DataFrame", pl.from_arrow(data)), pl.DataFrame(height=3)
+        )
 
 
 def test_arrow_null_roundtrip() -> None:
