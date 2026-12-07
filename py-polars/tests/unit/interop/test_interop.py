@@ -52,6 +52,35 @@ def test_from_arrow_zero_columns_keeps_height() -> None:
         )
 
 
+def test_from_arrow_renamed_record_batch() -> None:
+    # PyArrow 11 has no RecordBatch.rename_columns
+    batch = pa.record_batch([pa.array([1, 2])], names=["x"])
+    assert pl.from_arrow(batch, schema=["renamed"]).to_dict(as_series=False) == {  # type: ignore[union-attr]
+        "renamed": [1, 2]
+    }
+    with pytest.raises(ValueError, match="dimensions of columns arg"):
+        pl.from_arrow(batch, schema=["a", "b"])
+
+
+def test_from_arrow_sequence_of_tables_keeps_schema_and_height() -> None:
+    empty = pa.table({"x": pa.array([], type=pa.int64())})
+    full = pa.table({"x": [1, 2]})
+    for tables, expected in [
+        ([empty], pl.DataFrame({"x": []}, schema={"x": pl.Int64})),
+        ([empty, empty], pl.DataFrame({"x": []}, schema={"x": pl.Int64})),
+        ([empty, full], pl.DataFrame({"x": [1, 2]})),
+        ([full, empty, full], pl.DataFrame({"x": [1, 2, 1, 2]})),
+    ]:
+        assert_frame_equal(cast("pl.DataFrame", pl.from_arrow(tables)), expected)
+
+    batch = pa.RecordBatch.from_struct_array(pa.array([{}] * 3, type=pa.struct([])))
+    zero_col = pa.Table.from_batches([batch])
+    for tables, height in [([zero_col], 3), ([zero_col, zero_col], 6)]:
+        assert_frame_equal(
+            cast("pl.DataFrame", pl.from_arrow(tables)), pl.DataFrame(height=height)
+        )
+
+
 def test_arrow_null_roundtrip() -> None:
     tbl = pa.table({"a": [None, None], "b": [[None, None], [None, None]]})
     df = pl.from_arrow(tbl)

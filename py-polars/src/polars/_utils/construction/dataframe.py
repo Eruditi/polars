@@ -1277,8 +1277,12 @@ def arrow_to_pydf(
     )
     try:
         if column_names != data.schema.names:
-            data = data.rename_columns(column_names)
-    except pa.ArrowInvalid as e:
+            if isinstance(data, pa.RecordBatch):
+                # RecordBatch.rename_columns is missing in old PyArrow
+                data = pa.RecordBatch.from_arrays(data.columns, names=column_names)
+            else:
+                data = data.rename_columns(column_names)
+    except (pa.ArrowInvalid, ValueError) as e:
         msg = "dimensions of columns arg must match data dimensions"
         raise ValueError(msg) from e
 
