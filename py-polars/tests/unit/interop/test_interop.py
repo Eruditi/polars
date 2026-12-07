@@ -84,10 +84,30 @@ def test_from_arrow_sequence_of_tables_keeps_schema_and_height() -> None:
         ([empty, empty], pl.DataFrame({"x": []}, schema={"x": pl.Int64})),
         ([empty, full], pl.DataFrame({"x": [1, 2]})),
         ([full, empty, full], pl.DataFrame({"x": [1, 2, 1, 2]})),
+        (
+            [pa.table({"a": [1]}), pa.Table.from_pylist([])],
+            pl.DataFrame({"a": [1]}),
+        ),
+        ([pa.table({}), pa.table({"a": [1]})], pl.DataFrame({"a": [1]})),
+        (
+            [pa.table({"a": pa.array([], type=pa.null())}), pa.table({"a": [1]})],
+            pl.DataFrame({"a": [1]}),
+        ),
+        # differing zero-row schemas: the first wins
+        (
+            [empty, pa.table({"y": pa.array([], type=pa.string())})],
+            pl.DataFrame({"x": []}, schema={"x": pl.Int64}),
+        ),
     ]:
         assert_frame_equal(cast("pl.DataFrame", pl.from_arrow(tables)), expected)
 
     batch = pa.RecordBatch.from_struct_array(pa.array([{}] * 3, type=pa.struct([])))
+    assert pl.from_arrow([pa.record_batch([pa.array([1])], names=["a"])] * 2).shape == (
+        2,
+        1,
+    )
+    with pytest.raises(ValueError, match="Must pass schema"):
+        pl.from_arrow(iter([]))
     zero_col = pa.Table.from_batches([batch])
     for tables, height in [([zero_col], 3), ([zero_col, zero_col], 6)]:
         assert_frame_equal(
