@@ -44,7 +44,7 @@ def test_arrow_list_roundtrip() -> None:
 
 
 def test_from_arrow_zero_columns_keeps_height() -> None:
-    batch = pa.RecordBatch.from_pydict({"a": [1, 2, 3]}).select([])
+    batch = pa.RecordBatch.from_struct_array(pa.array([{}] * 3, type=pa.struct([])))
     assert batch.num_rows == 3
     for data in (batch, pa.Table.from_batches([batch])):
         assert_frame_equal(
