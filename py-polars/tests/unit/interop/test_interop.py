@@ -62,6 +62,20 @@ def test_from_arrow_renamed_record_batch() -> None:
         pl.from_arrow(batch, schema=["a", "b"])
 
 
+def test_from_arrow_renamed_record_batch_keeps_dtypes() -> None:
+    df = pl.DataFrame(
+        {"x": ["a", "b"], "y": [1, 2]}, schema={"x": pl.Enum(["a", "b"]), "y": pl.Int64}
+    )
+    tbl = df.to_arrow()
+    tbl = tbl.set_column(1, tbl.schema.field("y").with_nullable(False), tbl.column("y"))
+    batch = tbl.to_batches()[0]
+    names = ["p", "q"]
+    expected = pl.from_arrow(tbl, schema=names)
+    result = pl.from_arrow(batch, schema=names)
+    assert_frame_equal(cast("pl.DataFrame", result), cast("pl.DataFrame", expected))
+    assert cast("pl.DataFrame", result).dtypes == [pl.Enum(["a", "b"]), pl.Int64]
+
+
 def test_from_arrow_sequence_of_tables_keeps_schema_and_height() -> None:
     empty = pa.table({"x": pa.array([], type=pa.int64())})
     full = pa.table({"x": [1, 2]})
