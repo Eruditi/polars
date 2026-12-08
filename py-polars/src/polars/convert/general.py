@@ -589,32 +589,11 @@ def from_arrow(
         )
 
     if isinstance(data, Iterable):
-        items = list(data)
-        if all(isinstance(b, pa.RecordBatch) for b in items):
-            pa_table = pa.Table.from_batches(items)
-        else:
-            # Tables keep their schema even without rows, so don't flatten them
-            # into batches. Zero-row tables are skipped when others have rows
-            # (their schemas may differ); otherwise the first one's schema wins.
-            tables = [
-                b if isinstance(b, pa.Table) else pa.Table.from_batches([b])
-                for b in items
-            ]
-            with_rows = [t for t in tables if t.num_rows > 0]
-            if not with_rows:
-                pa_table = tables[0]
-            elif all(t.num_columns == 0 for t in with_rows):
-                # concat_tables drops the row count of zero-column tables
-                # validates the schema argument
-                arrow_to_pydf(
-                    data=with_rows[0],
-                    rechunk=rechunk,
-                    schema=schema,
-                    schema_overrides=schema_overrides,
-                )
-                return pl.DataFrame(height=sum(t.num_rows for t in with_rows))
-            else:
-                pa_table = pa.concat_tables(with_rows)
+        pa_table = pa.Table.from_batches(
+            itertools.chain.from_iterable(
+                (b.to_batches() if isinstance(b, pa.Table) else [b]) for b in data
+            )
+        )
         return wrap_df(
             arrow_to_pydf(
                 data=pa_table,
